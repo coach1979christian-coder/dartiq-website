@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#050b16">
 <title>DARTIQ | Public Access</title>
+<script>
+// Read the one-time token before loading any external scripts.
+const dartiqVerificationToken = (() => {
+  const match = /^#verify=([a-f0-9]{64})$/.exec(window.location.hash);
+  if (!match) return "";
+  try { history.replaceState(null, "", window.location.pathname + window.location.search); } catch (_) {}
+  return match[1];
+})();
+</script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <style>
 :root{--bg:#050b16;--blue:#00bbff;--muted:#a6bdd5;--border:#245078;--gold:#ffdb8b}
@@ -63,6 +72,12 @@ footer{text-align:center;margin-top:30px;font-size:12px;color:#748da9}
   <button id="enBtn" class="active" type="button" onclick="setLanguage('en')">ENGLISH</button>
   <button id="nlBtn" type="button" onclick="setLanguage('nl')">NEDERLANDS</button>
 </div>
+<section class="window-status" id="emailVerification" hidden aria-live="polite">
+  <h2 id="verifyTitle"></h2>
+  <p id="verifyDescription"></p>
+  <button class="submit" type="button" id="verifyButton"></button>
+  <p id="verifyStatus" role="status"></p>
+</section>
 <div class="eyebrow" id="special"></div><h1 id="headline"></h1><div id="launch" class="launch"></div><p id="description" class="description"></p>
 <section class="intro" id="intro" aria-label="About DARTIQ"></section>
 <h2 id="choosePlan"></h2>
@@ -93,15 +108,16 @@ footer{text-align:center;margin-top:30px;font-size:12px;color:#748da9}
 "use strict";
 // Preserve the original Turnstile site key and legacy QR referral parameters.
 // Public and VIP registration must use different server endpoints.
-// Set only after a dedicated PUBLIC registration endpoint is deployed and verified.
-// Never point public registrations to dartiq-vip-register: it assigns VIP Founder entitlements.
-const PUBLIC_REGISTRATION_ENDPOINT = "";
+// Dedicated PUBLIC registration service; the legacy VIP redirect remains untouched.
+const PUBLIC_REGISTRATION_ENDPOINT = "https://usglrseckxwcdykrwuvh.supabase.co/functions/v1/dartiq-public-register";
 // Registration availability switch.
 const OPEN_AT = Date.parse("2027-01-10T00:00:00+01:00");
 const params = new URLSearchParams(window.location.search);
 function cleanCode(value){const code=String(value||"").trim().toUpperCase();return /^[A-Z0-9_-]{1,40}$/.test(code)?code:"DIRECT";}
 const referralCode = cleanCode(params.get("ref") || params.get("referral") || params.get("code"));
-const campaignCode = cleanCode(params.get("campaign") || "PUBLIC2027");
+// All recognised ambassador referrals are classified as PPP, including legacy FLYER links.
+const knownPPPCodes = new Set(["DOKTOR001","TIM001","BRAD001","CHRIS001","HAMMER001","MILLAR001","SHARP001","WOODY001"]);
+const campaignCode = knownPPPCodes.has(referralCode) ? "PPP" : "PUBLIC2027";
 let currentLanguage="en",turnstileToken="",submitting=false,completed=false;
 window.turnstileSuccess=function(token){turnstileToken=token;};
 window.turnstileExpired=function(){turnstileToken="";};
@@ -143,7 +159,7 @@ const plans=[{id:"free",name:"Free",price:0,en:["Basic match play","Limited stat
 function renderPlans(){const nl=currentLanguage==="nl";const money=n=>new Intl.NumberFormat(nl?"nl-BE":"en-IE",{style:"currency",currency:"EUR"}).format(n);document.getElementById("plans").innerHTML=plans.map(p=>`<label class="plan"><strong>DARTIQ ${p.name}</strong><div class="price">${money(p.price)} <small>/ ${nl?"maand":"month"}</small></div><p>${money(p.price/30)} / ${nl?"dag":"day"}</p><ul>${p[currentLanguage].map(x=>`<li>${x}</li>`).join("")}</ul><span><input type="radio" name="membership" value="${p.id}" ${selectedPlan===p.id?"checked":""}> ${nl?"Selecteer":"Select plan"}</span></label>`).join("");document.querySelectorAll('input[name="membership"]').forEach(el=>el.addEventListener("change",()=>{selectedPlan=el.value;}));}
 function campaignOpen(){return Date.now()>=OPEN_AT;}
 function refreshWindow(){const t=translations[currentLanguage],open=campaignOpen(),info=document.getElementById("windowStatus");document.getElementById("registration").hidden=!open||completed||!PUBLIC_REGISTRATION_ENDPOINT;info.hidden=completed;if(!completed){const seconds=Math.max(0,Math.ceil((OPEN_AT-Date.now())/1000));const d=Math.floor(seconds/86400),h=Math.floor(seconds/3600)%24,m=Math.floor(seconds/60)%60,z=seconds%60;info.textContent=open?(PUBLIC_REGISTRATION_ENDPOINT?t.post:t.pending):t.pre+" • "+d+"d "+h+"h "+m+"m "+z+"s";}}
-function setLanguage(lang){currentLanguage=translations[lang]?lang:"en";document.documentElement.lang=currentLanguage;const t=translations[currentLanguage];document.getElementById("headline").innerHTML=t.headline;["special","launch","description","formTitle","nameLabel","emailLabel","notice","footer"].forEach(id=>document.getElementById(id).textContent=t[id]);document.getElementById("consentText").innerHTML=t.consent;document.getElementById("fullName").placeholder=t.namePlaceholder;document.getElementById("email").placeholder=t.emailPlaceholder;document.getElementById("submitBtn").textContent=t.button;document.getElementById("enBtn").classList.toggle("active",currentLanguage==="en");document.getElementById("nlBtn").classList.toggle("active",currentLanguage==="nl");const box=document.getElementById("referralBox");box.style.display=referralCode==="DIRECT"?"none":"block";box.textContent=t.referral+referralCode;renderIntro();renderPlans();refreshWindow();}
+function setLanguage(lang){currentLanguage=translations[lang]?lang:"en";document.documentElement.lang=currentLanguage;const t=translations[currentLanguage];document.getElementById("headline").innerHTML=t.headline;["special","launch","description","formTitle","nameLabel","emailLabel","notice","footer"].forEach(id=>document.getElementById(id).textContent=t[id]);document.getElementById("consentText").innerHTML=t.consent;document.getElementById("fullName").placeholder=t.namePlaceholder;document.getElementById("email").placeholder=t.emailPlaceholder;document.getElementById("submitBtn").textContent=t.button;document.getElementById("enBtn").classList.toggle("active",currentLanguage==="en");document.getElementById("nlBtn").classList.toggle("active",currentLanguage==="nl");const box=document.getElementById("referralBox");box.style.display=referralCode==="DIRECT"?"none":"block";box.textContent=t.referral+referralCode;renderIntro();renderPlans();refreshWindow();renderVerification();}
 document.getElementById("publicForm").addEventListener("submit",async function(event){
  event.preventDefault();if(submitting||completed)return;const status=document.getElementById("status"),button=document.getElementById("submitBtn"),t=translations[currentLanguage];
  if(!campaignOpen()){refreshWindow();return;}
@@ -151,12 +167,40 @@ document.getElementById("publicForm").addEventListener("submit",async function(e
  submitting=true;button.disabled=true;status.className="status visible";status.textContent=t.processing;
  try{
   if(!PUBLIC_REGISTRATION_ENDPOINT){throw new Error("Public registration service not connected");}
-  const response=await fetch(PUBLIC_REGISTRATION_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({full_name:document.getElementById("fullName").value.trim(),email:document.getElementById("email").value.trim(),referral_code:referralCode,campaign:campaignCode,membership_tier:selectedPlan,registration_type:"public",language:currentLanguage.toUpperCase(),turnstile_token:turnstileToken,website:document.getElementById("website").value})});
+  const response=await fetch(PUBLIC_REGISTRATION_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({full_name:document.getElementById("fullName").value.trim(),email:document.getElementById("email").value.trim(),referral_code:referralCode,campaign:campaignCode,membership_tier:selectedPlan,registration_type:"public",privacy_acknowledged:document.getElementById("consent").checked,language:currentLanguage.toUpperCase(),turnstile_token:turnstileToken,website:document.getElementById("website").value})});
   if(!response.ok)throw new Error("Registration request failed: "+response.status);
   const result=await response.json();if(result.success!==true)throw new Error("Registration not confirmed");
   completed=true;status.className="status visible";status.textContent=t.success;document.getElementById("publicForm").reset();refreshWindow();
  }catch(error){console.error("DARTIQ public registration:",error);status.className="status visible error";status.textContent=t.error;}
  finally{submitting=false;turnstileToken="";if(window.turnstile)window.turnstile.reset();if(!completed)button.disabled=false;}
+});
+// Verification requires an explicit click, so email link scanners do not consume the token.
+const verificationCopy = {
+ en: {title:"Verify your email address", description:"Confirm your DARTIQ Public Access registration.", button:"VERIFY EMAIL", processing:"Verifying...", success:"Email verified successfully. Your registration is confirmed. No payment or trial has started.", failure:"This link is invalid or expired. Please register again to request a new email.", unavailable:"Verification is temporarily unavailable. Please try again."},
+ nl: {title:"Bevestig je e-mailadres", description:"Bevestig je DARTIQ-registratie voor publieke toegang.", button:"BEVESTIG E-MAILADRES", processing:"Bevestigen...", success:"E-mailadres bevestigd. Je registratie is bevestigd. Er is nog geen betaling of proefperiode gestart.", failure:"Deze link is ongeldig of verlopen. Registreer opnieuw om een nieuwe e-mail te ontvangen.", unavailable:"Bevestiging is tijdelijk niet beschikbaar. Probeer opnieuw."}
+};
+let verifyState="", verifying=false;
+function renderVerification(){
+ const panel=document.getElementById("emailVerification");
+ if(!dartiqVerificationToken){panel.hidden=true;return;}
+ const t=verificationCopy[currentLanguage], button=document.getElementById("verifyButton");
+ panel.hidden=false;
+ document.getElementById("verifyTitle").textContent=t.title;
+ document.getElementById("verifyDescription").textContent=t.description;
+ button.textContent=verifying?t.processing:t.button;
+ button.disabled=verifying||verifyState==="success"||verifyState==="failure";
+ button.hidden=verifyState==="success"||verifyState==="failure";
+ document.getElementById("verifyStatus").textContent=verifyState?t[verifyState]:"";
+}
+document.getElementById("verifyButton").addEventListener("click",async()=>{
+ if(!dartiqVerificationToken||verifying||verifyState==="success"||verifyState==="failure")return;
+ verifying=true;verifyState="";renderVerification();
+ try{
+  const response=await fetch(PUBLIC_REGISTRATION_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"verify",token:dartiqVerificationToken})});
+  const result=await response.json();
+  verifyState=response.ok&&result.success===true&&result.verified===true?"success":response.status===400?"failure":"unavailable";
+ }catch(_){verifyState="unavailable";}
+ finally{verifying=false;renderVerification();}
 });
 setLanguage(params.get("lang")==="nl"?"nl":"en");setInterval(refreshWindow,1000);
 </script>
